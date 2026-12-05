@@ -1,4 +1,7 @@
-﻿using _2var.Models;
+﻿using System;
+using System.Windows;
+using _2var.Models;
+using _2var.Commands;
 
 namespace _2var.ViewModels
 {
@@ -6,27 +9,29 @@ namespace _2var.ViewModels
     {
         private readonly LoanCalculator _calculator = new LoanCalculator();
 
+        
         private string _principalText = "3000000";
         public string PrincipalText
         {
             get => _principalText;
-            set { if (SetProperty(ref _principalText, value)) Recalculate(); }
+            set => SetProperty(ref _principalText, value);
         }
 
         private string _rateText = "12";
         public string RateText
         {
             get => _rateText;
-            set { if (SetProperty(ref _rateText, value)) Recalculate(); }
+            set => SetProperty(ref _rateText, value);
         }
 
         private string _monthsText = "60";
         public string MonthsText
         {
             get => _monthsText;
-            set { if (SetProperty(ref _monthsText, value)) Recalculate(); }
+            set => SetProperty(ref _monthsText, value);
         }
 
+        
         private string _monthlyText = "Платёж/мес: 0,00";
         public string MonthlyText
         {
@@ -48,26 +53,68 @@ namespace _2var.ViewModels
             private set => SetProperty(ref _errorText, value);
         }
 
-        private void Recalculate()
+        
+        private decimal _currentOverpayment = 0;
+        private decimal _currentMonthlyPayment = 0;
+
+        
+        public RelayCommand CalculateCommand { get; }
+        public RelayCommand ResetCommand { get; }
+        public RelayCommand CopyCommand { get; }
+
+        public MainViewModel()
         {
-            if (!decimal.TryParse(PrincipalText, out var p))
-            { ErrorText = "Сумма > 0"; MonthlyText = "Платёж/мес: 0,00"; OverpayText = "Переплата: 0,00"; return; }
-            if (!decimal.TryParse(RateText, out var r))
-            { ErrorText = "Ставка >= 0"; MonthlyText = "Платёж/мес: 0,00"; OverpayText = "Переплата: 0,00"; return; }
-            if (!int.TryParse(MonthsText, out var n))
-            { ErrorText = "Срок > 0"; MonthlyText = "Платёж/мес: 0,00"; OverpayText = "Переплата: 0,00"; return; }
+            CalculateCommand = new RelayCommand(Calculate);
+            ResetCommand = new RelayCommand(Reset);
+            
+            CopyCommand = new RelayCommand(Copy, () => _currentMonthlyPayment > 0);
+        }
+
+        private void Calculate()
+        {
+            ErrorText = "";
+
+            if (!decimal.TryParse(PrincipalText, out var p) || p <= 0)
+            { ErrorText = "Сумма > 0"; return; }
+            if (!decimal.TryParse(RateText, out var r) || r < 0)
+            { ErrorText = "Ставка >= 0"; return; }
+            if (!int.TryParse(MonthsText, out var n) || n <= 0)
+            { ErrorText = "Срок > 0"; return; }
 
             if (!_calculator.TryCalculate(p, r, n))
             {
                 ErrorText = _calculator.Error;
-                MonthlyText = "Платёж/мес: 0,00";
-                OverpayText = "Переплата: 0,00";
                 return;
             }
 
+            _currentMonthlyPayment = _calculator.MonthlyPayment;
+            _currentOverpayment = _calculator.Overpayment;
+
+            MonthlyText = $"Платёж/мес: {_currentMonthlyPayment:N2}";
+            OverpayText = $"Переплата: {_currentOverpayment:N2}";
+
+            
+            CopyCommand.RaiseCanExecuteChanged();
+        }
+
+        private void Reset()
+        {
+            PrincipalText = "3000000";
+            RateText = "12";
+            MonthsText = "60";
+            MonthlyText = "Платёж/мес: 0,00";
+            OverpayText = "Переплата: 0,00";
             ErrorText = "";
-            MonthlyText = $"Платёж/мес: {_calculator.MonthlyPayment:N2}";
-            OverpayText = $"Переплата: {_calculator.Overpayment:N2}";
+            _currentMonthlyPayment = 0;
+            _currentOverpayment = 0;
+
+            CopyCommand.RaiseCanExecuteChanged();
+        }
+
+        private void Copy()
+        {
+            
+            Clipboard.SetText(_currentOverpayment.ToString("N2"));
         }
     }
 }
